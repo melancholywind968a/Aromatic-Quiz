@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>芳香族化合物クイズ</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Hiragino Sans",sans-serif;color:#202a36;background:#f3f5f8;--accent:#235e91;--line:#d9e0e8}*{box-sizing:border-box}body{margin:0}main{max-width:760px;margin:auto;padding:24px 16px 40px}header{margin-bottom:22px}h1{font-size:clamp(25px,5vw,36px);margin:6px 0}header p,.hint,footer{font-size:13px;color:#586575}header p{margin:0}.eyebrow{font-size:11px;letter-spacing:.12em;font-weight:700;color:#647588}button,select,textarea{font:inherit}button,select{border:1px solid var(--line);border-radius:8px;background:white;color:inherit;padding:8px 12px}button{cursor:pointer}button:hover:not(:disabled){background:#edf4fa;border-color:#8eacc7}button:disabled{opacity:.45;cursor:default}button:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.settings,.question,.editor,.answer-panel,#summary{background:white;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}.settings{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.settings label{display:grid;gap:5px;font-size:12px;color:#536171}.question h2{font-size:clamp(22px,5vw,30px);margin:8px 0;overflow-wrap:anywhere}.progress-line{display:flex;justify-content:space-between;font-size:13px;font-weight:600}progress{width:100%;height:7px;accent-color:var(--accent);margin:6px 0 16px}#result{margin:6px 0 0;min-height:1.4em;font-size:14px}#result.good{color:#16704c}#result.bad{color:#b33b32}.data label{display:block;font-size:12px;font-weight:600;margin-bottom:6px}textarea{display:block;width:100%;padding:8px;border:1px solid var(--line);border-radius:7px;font:12px ui-monospace,monospace;resize:vertical;overflow-wrap:anywhere}.small-actions{display:flex;gap:6px;margin:7px 0}.small-actions button{font-size:12px;padding:5px 9px}#editor-message{font-size:12px;color:#a43c32;min-height:16px}#container{width:100%;max-width:500px;margin:auto;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:white}canvas{display:block;width:100%;height:auto}#molecule{touch-action:manipulation}.hint{margin:8px 0 16px}h3{font-size:12px;letter-spacing:.04em;margin:16px 0 8px;color:#526173}.palette{display:flex;flex-wrap:wrap;gap:7px}.ring-button{display:grid;justify-items:center;padding:4px 6px;font-size:10px;min-width:90px}.ring-button canvas{width:96px;height:54px}.group-button{font-size:16px;min-width:50px;cursor:grab;user-select:none;touch-action:manipulation}.selected{border-color:var(--accent);background:#e5f1fc;box-shadow:0 0 0 1px var(--accent)}.quiz-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}.primary{background:var(--accent);border-color:var(--accent);color:white}.primary:hover:not(:disabled){background:#18476f}.answer-panel canvas{max-width:500px;margin:auto}#summary ul{padding-left:22px}footer{padding:8px 2px} [hidden]{display:none!important}@media(max-width:480px){main{padding:16px 10px}.editor,.settings,.question{padding:12px}.ring-button{min-width:75px}.ring-button canvas{width:80px;height:48px}}
+
+</style>
+
+
+</head>
+<body>
+<main>
+<header><div class="eyebrow">ORGANIC CHEMISTRY / 50 COMPOUNDS</div><h1>芳香族化合物クイズ</h1><p>名称から構造式を組み立てる。</p></header>
+<section class="settings" aria-label="出題設定">
+<label>出題範囲<select id="range"><option value="all">全50問</option><option value="1-10">1〜10</option><option value="11-20">11〜20</option><option value="21-30">21〜30</option><option value="31-40">31〜40</option><option value="41-50">41〜50</option><option value="missed">前回までの苦手問題</option></select></label>
+<label>出題順<select id="order"><option value="ordered">プリント順</option><option value="random">ランダム</option></select></label><button id="restart">開始・やり直し</button>
+</section>
+<section class="question"><div class="progress-line"><span id="progress"></span><span id="score"></span></div><progress id="bar" max="50" value="0"></progress><div class="eyebrow" id="question-number"></div><h2 id="question"></h2><p id="result" role="status" aria-live="polite"></p></section>
+<section class="editor" aria-label="構造式エディタ">
+<div class="data"><label for="compound-code">化合物データ（JSON）</label><textarea id="compound-code" spellcheck="false" rows="2"></textarea><div class="small-actions"><button id="copy">コピー</button><button id="load">読み込み</button><button id="reset">初期化</button></div><div id="editor-message" role="status"></div></div>
+<div id="container"><canvas id="molecule" width="500" height="400" aria-label="構造式の描画領域"></canvas></div>
+<p class="hint" id="hint">置換基をドラッグするか、選択して環の頂点を押す。右クリックで削除。</p>
+<div id="buttons"><h3>Rings / 骨格</h3><div id="rings" class="palette"></div><h3>Functional groups / 置換基</h3><div id="functional-groups" class="palette"></div></div>
+<div class="quiz-actions"><button id="check" class="primary">判定する</button><button id="reveal">答えを見る</button><button id="next" disabled>次の問題</button></div>
+</section>
+<section id="answer-panel" class="answer-panel" hidden><h3>正解の構造式</h3><canvas id="answer-canvas" width="500" height="320"></canvas></section>
+<section id="summary" hidden></section>
+<footer>プリント掲載の50種類に対応。構造式の回転・反転は同一として判定する。</footer>
+</main>
+<script>
+// プリントの番号・名称に対応。位置は環の頂点番号（上から反時計回り）。
+const GROUPS = {
+ CH3:'CH₃', CHCH2:'CH=CH₂', Cl:'Cl', SO3H:'SO₃H', NO2:'NO₂', OH:'OH',
+ CH2OH:'CH₂OH', OCH3:'OCH₃', ONa:'O⁻ Na⁺', Br:'Br', OCOCH3:'OCOCH₃',
+ CHCH3_2:'CH(CH₃)₂', CCH3_2OOH:'C(CH₃)₂OOH', COOH:'COOH', COOCH3:'COOCH₃',
+ CHO:'CHO', COCH3:'COCH₃', NH2:'NH₂', NH3Cl:'NH₃⁺ Cl⁻', NHCOCH3:'NHCOCH₃', N2Cl:'N₂⁺ Cl⁻'
+};
+const SCAFFOLDS = {
+ benzene:{label:'六員環', rings:[{u:0,v:0}]},
+ naphthalene:{label:'縮合二環', rings:[{u:0,v:0},{u:1,v:0}]},
+ anthracene:{label:'縮合三環', rings:[{u:0,v:0},{u:1,v:0},{u:2,v:0}]},
+ anhydride:{label:'環状酸無水物',rings:[{u:0,v:0}]},
+ pet:{label:'ポリエステル反復単位',rings:[{u:0,v:0}]},
+ azo:{label:'アゾ結合二環',rings:[]}
+};
+function question(id,name,groups=[],scaffold='benzene'){
+ return {id,name,scaffold,groups:groups.map(([vertex,group,ring=0])=>({ring,vertex,group}))};
+}
+const QUESTIONS = [
+ question(1,'ベンゼン'),
+ question(2,'トルエン',[[0,'CH3']]),
+ question(3,'スチレン',[[0,'CHCH2']]),
+ question(4,'o-キシレン',[[0,'CH3'],[1,'CH3']]),
+ question(5,'m-キシレン',[[0,'CH3'],[2,'CH3']]),
+ question(6,'p-キシレン',[[0,'CH3'],[3,'CH3']]),
+ question(7,'ナフタレン',[],'naphthalene'),
+ question(8,'アントラセン',[],'anthracene'),
+ question(9,'クロロベンゼン',[[0,'Cl']]),
+ question(10,'p-ジクロロベンゼン',[[0,'Cl'],[3,'Cl']]),
+ question(11,'ベンゼンスルホン酸',[[0,'SO3H']]),
+ question(12,'ニトロベンゼン',[[0,'NO2']]),
+ question(13,'m-ジニトロベンゼン',[[0,'NO2'],[2,'NO2']]),
+ question(14,'2,4,6-トリニトロトルエン',[[0,'CH3'],[1,'NO2'],[3,'NO2'],[5,'NO2']]),
+ question(15,'o-ニトロトルエン',[[0,'CH3'],[1,'NO2']]),
+ question(16,'p-ニトロトルエン',[[0,'CH3'],[3,'NO2']]),
+ question(17,'フェノール',[[0,'OH']]),
+ question(18,'1-ナフトール',[[0,'OH']],'naphthalene'),
+ question(19,'2-ナフトール',[[1,'OH']],'naphthalene'),
+ question(20,'o-クレゾール',[[0,'CH3'],[1,'OH']]),
+ question(21,'m-クレゾール',[[0,'CH3'],[2,'OH']]),
+ question(22,'p-クレゾール',[[0,'CH3'],[3,'OH']]),
+ question(23,'ベンジルアルコール',[[0,'CH2OH']]),
+ question(24,'メチルフェニルエーテル',[[0,'OCH3']]),
+ question(25,'ナトリウムフェノキシド',[[0,'ONa']]),
+ question(26,'2,4,6-トリブロモフェノール',[[0,'OH'],[1,'Br'],[3,'Br'],[5,'Br']]),
+ question(27,'o-ニトロフェノール',[[0,'OH'],[1,'NO2']]),
+ question(28,'p-ニトロフェノール',[[0,'OH'],[3,'NO2']]),
+ question(29,'2,6-ジニトロフェノール',[[0,'OH'],[1,'NO2'],[5,'NO2']]),
+ question(30,'2,4-ジニトロフェノール',[[0,'OH'],[1,'NO2'],[3,'NO2']]),
+ question(31,'ピクリン酸（2,4,6-トリニトロフェノール）',[[0,'OH'],[1,'NO2'],[3,'NO2'],[5,'NO2']]),
+ question(32,'酢酸フェニル',[[0,'OCOCH3']]),
+ question(33,'クメン',[[0,'CHCH3_2']]),
+ question(34,'クメンヒドロペルオキシド',[[0,'CCH3_2OOH']]),
+ question(35,'安息香酸',[[0,'COOH']]),
+ question(36,'サリチル酸',[[0,'COOH'],[1,'OH']]),
+ question(37,'フタル酸',[[0,'COOH'],[1,'COOH']]),
+ question(38,'イソフタル酸',[[0,'COOH'],[2,'COOH']]),
+ question(39,'テレフタル酸',[[0,'COOH'],[3,'COOH']]),
+ question(40,'無水フタル酸',[],'anhydride'),
+ question(41,'ポリエチレンテレフタラート',[],'pet'),
+ question(42,'サリチル酸メチル',[[0,'COOCH3'],[1,'OH']]),
+ question(43,'アセチルサリチル酸',[[0,'COOH'],[1,'OCOCH3']]),
+ question(44,'ベンズアルデヒド',[[0,'CHO']]),
+ question(45,'アセトフェノン',[[0,'COCH3']]),
+ question(46,'アニリン',[[0,'NH2']]),
+ question(47,'アニリン塩酸塩',[[0,'NH3Cl']]),
+ question(48,'アセトアニリド',[[0,'NHCOCH3']]),
+ question(49,'塩化ベンゼンジアゾニウム',[[0,'N2Cl']]),
+ question(50,'p-フェニルアゾフェノール',[[0,'OH',1]],'azo')
+];
+
+</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const R = Math.sqrt(3);
+const VERTICES = [[0,-2],[-1,-1],[-1,1],[0,2],[1,1],[1,-1]];
+const own = (obj,key) => Object.prototype.hasOwnProperty.call(obj,key);
+const copy = obj => JSON.parse(JSON.stringify(obj));
+const state = {compound:null,model:null,points:[],selected:null,hover:null,queue:[],index:0,results:[],locked:false,done:false};
+const STORE='aromatic-quiz-missed-v1';
+let missed = new Set();
+try { missed = new Set(JSON.parse(localStorage.getItem(STORE)||'[]')); } catch {}
+function saveMissed(){try{localStorage.setItem(STORE,JSON.stringify([...missed]));}catch{}}
+function compoundFor(scaffold,groups=[]){return {version:2,scaffold,rings:copy(SCAFFOLDS[scaffold].rings),groups:copy(groups)};}
+function siteKey(ring,vertex){return `${ring}:${vertex}`;}
+function edgeKey(a,b){return [a,b].sort().join('|');}
+function modelBase(){return {nodes:new Map(),edges:new Map(),sites:new Map(),extraLines:[],labels:[],blocked:new Set()};}
+function addEdge(m,a,b,inner=null){const key=edgeKey(a,b);if(!m.edges.has(key))m.edges.set(key,{a,b,inner});else if(inner&&!m.edges.get(key).inner)m.edges.get(key).inner=inner;}
+function adjacency(m){const adj=new Map([...m.nodes.keys()].map(k=>[k,new Set()]));for(const e of m.edges.values()){adj.get(e.a).add(e.b);adj.get(e.b).add(e.a);}return adj;}
+function matchDoubleBonds(m){
+ // Kekulé構造を作るため、各炭素が二重結合を1本ずつ持つ完全マッチングを探す。
+ const adj=adjacency(m), remaining=new Set(m.nodes.keys()), chosen=[];
+ function visit(){if(!remaining.size)return true;let a;let options;for(const k of remaining){const opts=[...adj.get(k)].filter(v=>remaining.has(v));if(!options||opts.length<options.length){a=k;options=opts;}}if(!options.length)return false;remaining.delete(a);for(const b of options){remaining.delete(b);chosen.push([a,b]);if(visit())return true;chosen.pop();remaining.add(b);}remaining.add(a);return false;}
+ if(!visit())return false;
+ for(const [a,b] of chosen){const e=m.edges.get(edgeKey(a,b));e.inner=e.centers[0];}return true;
+}
+function ringModel(rings){
+ const m=modelBase();
+ rings.forEach((ring,i)=>{
+  const cx=2*ring.u+ring.v,cy=3*ring.v,center={x:cx*R/2,y:cy/2};
+  const keys=VERTICES.map(([dx,dy],j)=>{
+   const k=`${cx+dx},${cy+dy}`;
+   if(!m.nodes.has(k))m.nodes.set(k,{x:(cx+dx)*R/2,y:(cy+dy)/2,element:'C'});
+   m.sites.set(siteKey(i,j),{node:k,ring:i,vertex:j,dx:dx*R/2,dy:dy/2});return k;
+  });
+  for(let j=0;j<6;j++){
+   const a=keys[j],b=keys[(j+1)%6],k=edgeKey(a,b);addEdge(m,a,b);
+   const e=m.edges.get(k);(e.centers??=[]).push(center);
+   if(ring.bonds?.includes(j))e.inner=center;
+  }
+ });
+ const adj=adjacency(m);
+ for(const [k,s] of m.sites)if(adj.get(s.node).size!==2)m.sites.delete(k);
+ if(!rings.some(r=>Array.isArray(r.bonds)))matchDoubleBonds(m);
+ return m;
+}
+function flatRing(m,ring,cx){
+ const center={x:cx,y:0};const keys=[];
+ for(let i=0;i<6;i++){const a=i*Math.PI/3,dx=Math.cos(a),dy=-Math.sin(a),k=`${ring}:${i}`;keys.push(k);m.nodes.set(k,{x:cx+dx,y:dy,element:'C'});m.sites.set(k,{node:k,ring,vertex:i,dx,dy});}
+ for(let i=0;i<6;i++)addEdge(m,keys[i],keys[(i+1)%6],i%2===0?center:null);
+}
+function extraLine(m,x1,y1,x2,y2){m.extraLines.push({x1,y1,x2,y2});}
+function label(m,x,y,text){m.labels.push({x,y,text});}
+function buildModel(c){
+ if(c.scaffold==='azo'){
+  const m=modelBase();flatRing(m,0,-2.7);flatRing(m,1,2.7);
+  m.sites.delete('0:0');m.sites.delete('1:3');
+  m.nodes.set('N1',{x:-.62,y:0,element:'N'});m.nodes.set('N2',{x:.62,y:0,element:'N'});
+  // 結合グラフに含めるが、描画は文字の余白を確保するため別に指定。
+  for(const [a,b] of [['0:0','N1'],['N1','N2'],['N2','1:3']]){addEdge(m,a,b);m.edges.get(edgeKey(a,b)).hidden=true;}
+  extraLine(m,-1.7,0,-.82,0);extraLine(m,-.42,-.06,.42,-.06);extraLine(m,-.42,.06,.42,.06);extraLine(m,.82,0,1.7,0);label(m,-.62,0,'N');label(m,.62,0,'N');return m;
+ }
+ if(c.scaffold==='pet'){
+  const m=modelBase();flatRing(m,0,-1.25);m.sites.clear();
+  extraLine(m,-3.75,0,-3.37,0);extraLine(m,-3.01,0,-2.25,0);extraLine(m,-3.25,.08,-3.25,.62);extraLine(m,-3.13,.08,-3.13,.62);label(m,-3.19,0,'C');label(m,-3.19,.85,'O');
+  extraLine(m,-.25,0,.48,0);label(m,.65,0,'C');extraLine(m,.59,.12,.59,.62);extraLine(m,.71,.12,.71,.62);label(m,.65,.85,'O');
+  extraLine(m,.83,0,1.17,0);label(m,1.35,0,'O');extraLine(m,1.53,0,1.82,0);label(m,2.24,0,'CH₂');extraLine(m,2.66,0,2.94,0);label(m,3.37,0,'CH₂');extraLine(m,3.79,0,4.1,0);label(m,4.27,0,'O');extraLine(m,4.45,0,4.9,0);
+  // 括弧・反復数
+  for(const [x,s] of [[-3.6,1],[4.75,-1]]){extraLine(m,x,-1.23,x+s*.18,-1.23);extraLine(m,x,-1.23,x,1.23);extraLine(m,x,1.23,x+s*.18,1.23);}label(m,4.98,1.28,'n');return m;
+ }
+ const m=ringModel(c.rings);
+ if(c.scaffold==='anhydride'){
+  m.sites.clear();
+  const x=R/2;
+  extraLine(m,x,-.5,1.55,-.85);extraLine(m,x,.5,1.55,.85);
+  extraLine(m,1.55,-.85,2.15,-.16);extraLine(m,1.55,.85,2.15,.16);label(m,2.3,0,'O');
+  extraLine(m,1.5,-.87,1.67,-1.45);extraLine(m,1.63,-.83,1.8,-1.41);label(m,1.8,-1.68,'O');
+  extraLine(m,1.5,.87,1.67,1.45);extraLine(m,1.63,.83,1.8,1.41);label(m,1.8,1.68,'O');
+ }
+ return m;
+}
+const LEFT_LABELS={CH3:'H₃C',CHCH2:'H₂C=CH',SO3H:'HO₃S',NO2:'O₂N',OH:'HO',CH2OH:'HOCH₂',OCH3:'H₃CO',ONa:'Na⁺ O⁻',OCOCH3:'H₃CCOO',CHCH3_2:'(CH₃)₂CH',CCH3_2OOH:'HOO(CH₃)₂C',COOH:'HOOC',COOCH3:'H₃COOC',CHO:'OHC',COCH3:'H₃COC',NH2:'H₂N',NH3Cl:'Cl⁻ H₃N⁺',NHCOCH3:'H₃CCONH',N2Cl:'Cl⁻ N₂⁺'};
+function drawMolecule(canvas,c,{icon=false,hover=null,selected=null}={}){
+ const ctx=canvas.getContext('2d'),m=buildModel(c),w=canvas.width,h=canvas.height;
+ const coords=[...m.nodes.values(),...m.labels];for(const l of m.extraLines)coords.push({x:l.x1,y:l.y1},{x:l.x2,y:l.y2});
+ let minX=Math.min(...coords.map(p=>p.x)),maxX=Math.max(...coords.map(p=>p.x)),minY=Math.min(...coords.map(p=>p.y)),maxY=Math.max(...coords.map(p=>p.y));
+ // 置換基分の余白を確保。描画・ヒット判定は同じ変換を使う。
+ const pad=icon?.16:(c.groups.length?1.12:.5);
+ const scale=Math.min(icon?31:60,(w-14)/(maxX-minX+2*pad),(h-14)/(maxY-minY+2*pad));
+ const cx=(maxX+minX)/2,cy=(maxY+minY)/2;
+ const X=x=>w/2+(x-cx)*scale,Y=y=>h/2+(y-cy)*scale;
+ const font=Math.min(icon?11:20,scale*.36);const lineWidth=icon?1.65:2.6;
+ ctx.clearRect(0,0,w,h);ctx.fillStyle='white';ctx.fillRect(0,0,w,h);ctx.strokeStyle='#20242a';ctx.fillStyle='#20242a';ctx.lineWidth=lineWidth;ctx.lineCap='round';ctx.lineJoin='round';
+ function line(x1,y1,x2,y2){ctx.beginPath();ctx.moveTo(X(x1),Y(y1));ctx.lineTo(X(x2),Y(y2));ctx.stroke();}
+ function textAt(t,x,y,size=font){ctx.font=`${size}px Arial,sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,X(x),Y(y));}
+ for(const e of m.edges.values()){
+  if(e.hidden)continue;const a=m.nodes.get(e.a),b=m.nodes.get(e.b);line(a.x,a.y,b.x,b.y);
+  if(e.inner){const p=e.inner,s=.79;line(p.x+(a.x-p.x)*s,p.y+(a.y-p.y)*s,p.x+(b.x-p.x)*s,p.y+(b.y-p.y)*s);}
+ }
+ for(const l of m.extraLines)line(l.x1,l.y1,l.x2,l.y2);
+ for(const l of m.labels)textAt(l.text,l.x,l.y,Math.min(font,scale*.38));
+ const points=[...m.sites.values()].map(s=>{const p=m.nodes.get(s.node);return {...s,key:siteKey(s.ring,s.vertex),x:X(p.x),y:Y(p.y)};});
+ const groups=new Map(c.groups.map(g=>[siteKey(g.ring,g.vertex),g.group]));
+ for(const p of points){const g=groups.get(p.key);if(!g)continue;const n=m.nodes.get(p.node),len=.45;const x=n.x+p.dx*len,y=n.y+p.dy*len;line(n.x,n.y,x,y);const t=p.dx<-.2?(LEFT_LABELS[g]||GROUPS[g]):GROUPS[g];ctx.font=`${font}px Arial,sans-serif`;ctx.textBaseline='middle';ctx.textAlign=p.dx<-.2?'right':p.dx>.2?'left':'center';ctx.fillText(t,X(x)+Math.sign(p.dx)*(Math.abs(p.dx)>.2?4:0),Y(y)+p.dy*(Math.abs(p.dx)>.2?4:font*.65));}
+ if(!icon){for(const p of points){if(p.key!==hover&&(!selected||groups.has(p.key)))continue;ctx.beginPath();ctx.arc(p.x,p.y,p.key===hover?7:4,0,Math.PI*2);ctx.fillStyle=p.key===hover?'#2876c9':'#c4ddf5';ctx.fill();}}
+ return {model:m,points};
+}
+function render(){const r=drawMolecule($('molecule'),state.compound,{hover:state.hover,selected:state.selected});state.model=r.model;state.points=r.points;}
+function sync(){ $('compound-code').value=JSON.stringify(state.compound);render(); }
+function setCompound(c){state.compound=copy(c);state.hover=null;state.selected=null;updateSelection();sync();}
+function validateCompound(c){
+ if(!c||![1,2].includes(c.version)||!Array.isArray(c.rings)||!Array.isArray(c.groups))throw Error('データ形式が不正です');
+ c=copy(c);c.version=2;c.scaffold=c.scaffold||'rings';
+ if(!own(SCAFFOLDS,c.scaffold)&&c.scaffold!=='rings')throw Error('未対応の骨格です');
+ const special=['azo','pet','anhydride'].includes(c.scaffold);
+ if(special){if(JSON.stringify(c.rings)!==JSON.stringify(SCAFFOLDS[c.scaffold].rings))throw Error('専用骨格の環データが不正です');}
+ else if(!c.rings.length||c.rings.length>40)throw Error('環は1〜40個まで指定できます');
+ const keys=new Set();for(const r of c.rings){if(!r||!Number.isSafeInteger(r.u)||!Number.isSafeInteger(r.v)||Math.abs(r.u)>100||Math.abs(r.v)>100)throw Error('環の座標が不正です');const k=`${r.u},${r.v}`;if(keys.has(k))throw Error('環が重複しています');keys.add(k);if(r.bonds!==undefined&&(!Array.isArray(r.bonds)||new Set(r.bonds).size!==r.bonds.length||r.bonds.some(i=>!Number.isInteger(i)||i<0||i>5)))throw Error('二重結合の情報が不正です');}
+ const m=buildModel(c),used=new Set();for(const g of c.groups){if(!g||!Number.isInteger(g.ring)||!Number.isInteger(g.vertex)||!own(GROUPS,g.group))throw Error('置換基の情報が不正です');const k=siteKey(g.ring,g.vertex);if(!m.sites.has(k)||used.has(k))throw Error('結合位置が不正または重複しています');used.add(k);}
+ // 手動指定された二重結合は、芳香族炭素の完全マッチングを満たすこと。
+ if(!special){const doubles=new Map([...m.nodes.keys()].map(k=>[k,0]));for(const e of m.edges.values())if(e.inner){doubles.set(e.a,doubles.get(e.a)+1);doubles.set(e.b,doubles.get(e.b)+1);}if([...doubles.values()].some(n=>n!==1))throw Error('二重結合の配置が不正です');}
+ return c;
+}
+// 原子グラフの同型判定。芳香族二重結合の描画方向は比較対象にしない。
+function graphFor(c){const m=buildModel(c),adj=adjacency(m),colors=new Map([...m.nodes].map(([k,n])=>[k,n.element]));for(const g of c.groups){const s=m.sites.get(siteKey(g.ring,g.vertex));if(s)colors.set(s.node,colors.get(s.node)+'/'+g.group);}return {adj,colors};}
+function sameCompound(a,b){
+ const special=c=>['azo','pet','anhydride'].includes(c.scaffold)?c.scaffold:'rings';
+ if(special(a)!==special(b)||a.groups.length!==b.groups.length)return false;
+ const A=graphFor(a),B=graphFor(b);if(A.adj.size!==B.adj.size)return false;
+ const signature=(g,k)=>`${g.colors.get(k)}|${g.adj.get(k).size}|${[...g.adj.get(k)].map(n=>g.colors.get(n)).sort().join(',')}`;
+ const options=new Map([...A.adj.keys()].map(k=>[k,[...B.adj.keys()].filter(j=>signature(A,k)===signature(B,j))]));
+ if([...options.values()].some(v=>!v.length))return false;
+ const mapping=new Map(),used=new Set();
+ function search(){if(mapping.size===A.adj.size)return true;let chosen=null,available=null;
+  for(const [k,opts] of options){if(mapping.has(k))continue;const list=opts.filter(j=>!used.has(j)&&[...mapping].every(([x,y])=>A.adj.get(k).has(x)===B.adj.get(j).has(y)));if(!list.length)return false;if(!available||list.length<available.length){chosen=k;available=list;}}
+  for(const j of available){mapping.set(chosen,j);used.add(j);if(search())return true;mapping.delete(chosen);used.delete(j);}return false;
+ }return search();
+}
+function updateSelection(){document.querySelectorAll('[data-group]').forEach(b=>{const on=b.dataset.group===state.selected;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on));});}
+function nearest(x,y){let best=null,d=25;for(const p of state.points){const v=Math.hypot(x-p.x,y-p.y);if(v<d){d=v;best=p;}}return best;}
+function position(e){const c=$('molecule'),r=c.getBoundingClientRect();return {x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height};}
+function attach(p,g){if(!p||!own(GROUPS,g))return;state.compound.groups=state.compound.groups.filter(v=>siteKey(v.ring,v.vertex)!==p.key);state.compound.groups.push({ring:p.ring,vertex:p.vertex,group:g});state.compound.groups.sort((a,b)=>a.ring-b.ring||a.vertex-b.vertex);state.hover=null;sync();}
+function remove(p){if(!p)return;state.compound.groups=state.compound.groups.filter(v=>siteKey(v.ring,v.vertex)!==p.key);state.hover=null;sync();}
+function makePalettes(){for(const [key,s] of Object.entries(SCAFFOLDS)){const b=document.createElement('button');b.type='button';b.className='ring-button';b.title=s.label;b.dataset.scaffold=key;const c=document.createElement('canvas');c.width=120;c.height=68;drawMolecule(c,compoundFor(key),{icon:true});const t=document.createElement('span');t.textContent=s.label;b.append(c,t);b.onclick=()=>setCompound(compoundFor(key));$('rings').append(b);}
+ for(const [key,t] of Object.entries(GROUPS)){const b=document.createElement('button');b.type='button';b.className='group-button';b.dataset.group=key;b.draggable=true;b.textContent='−'+t;b.setAttribute('aria-pressed','false');b.onclick=()=>{state.selected=state.selected===key?null:key;updateSelection();render();};b.ondragstart=e=>{e.dataTransfer.setData('application/x-functional-group',key);e.dataTransfer.effectAllowed='copy';state.selected=key;updateSelection();};b.ondragend=()=>{state.hover=null;render();};$('functional-groups').append(b);}
+ const erase=document.createElement('button');erase.textContent='削除モード';erase.dataset.group='erase';erase.onclick=()=>{state.selected=state.selected==='erase'?null:'erase';updateSelection();render();};$('functional-groups').append(erase);
+}
+function setupCanvas(){const c=$('molecule');const mime='application/x-functional-group';c.addEventListener('dragover',e=>{if(!e.dataTransfer.types.includes(mime))return;e.preventDefault();const p=position(e);state.hover=nearest(p.x,p.y)?.key||null;e.dataTransfer.dropEffect=state.hover?'copy':'none';render();});c.addEventListener('dragleave',()=>{state.hover=null;render();});c.addEventListener('drop',e=>{e.preventDefault();const p=position(e);attach(nearest(p.x,p.y),e.dataTransfer.getData(mime));state.hover=null;render();});c.addEventListener('contextmenu',e=>{e.preventDefault();const p=position(e);remove(nearest(p.x,p.y));});c.addEventListener('click',e=>{const p=position(e),s=nearest(p.x,p.y);if(state.selected==='erase')remove(s);else if(state.selected)attach(s,state.selected);});}
+function currentQuestion(){return state.queue[state.index];}
+function answerFor(q){return compoundFor(q.scaffold,q.groups);}
+function restart(){let list=QUESTIONS.slice();const range=$('range').value;if(range==='missed')list=list.filter(q=>missed.has(q.id));else if(range!=='all'){const [a,b]=range.split('-').map(Number);list=list.filter(q=>q.id>=a&&q.id<=b);}if(!list.length){$('result').textContent='苦手問題はまだ記録されていません。';return;}if($('order').value==='random')for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]];}state.queue=list;state.index=0;state.results=[];state.done=false;$('summary').hidden=true;showQuestion();}
+function progress(){const correct=state.results.filter(r=>r.correct).length;$('progress').textContent=`${Math.min(state.index+1,state.queue.length)} / ${state.queue.length} 問`;$('score').textContent=`正解 ${correct} 問`;$('bar').max=state.queue.length;$('bar').value=state.results.length;}
+function showQuestion(){const q=currentQuestion();state.locked=false;$('question-number').textContent=`PRINT No. ${String(q.id).padStart(2,'0')}`;$('question').textContent=q.name;$('result').textContent='';$('result').className='';$('answer-panel').hidden=true;$('next').disabled=true;$('check').disabled=false;$('reveal').disabled=false;$('editor-message').textContent='';setCompound(compoundFor('benzene'));progress();}
+function finishQuestion(correct,revealed=false){if(state.locked||state.done)return;const q=currentQuestion();state.locked=true;state.results.push({id:q.id,name:q.name,correct});if(correct)missed.delete(q.id);else missed.add(q.id);saveMissed();$('result').className=correct?'good':'bad';$('result').textContent=correct?'正解。次の問題へ進めます。':revealed?'答えを表示しました。苦手問題に記録します。':'不正解。正しい構造式を確認してください。';$('answer-panel').hidden=false;drawMolecule($('answer-canvas'),answerFor(q));$('next').disabled=false;$('check').disabled=true;$('reveal').disabled=true;progress();}
+function next(){if(!state.locked||state.done)return;state.index++;if(state.index<state.queue.length){showQuestion();return;}state.done=true;$('next').disabled=true;const correct=state.results.filter(r=>r.correct).length;const h=document.createElement('h2');h.textContent=`結果：${correct} / ${state.queue.length} 問`;const p=document.createElement('p');p.textContent=state.queue.length===50?(correct>=45?'プリントの合格基準（45点以上）に到達。':'プリントの合格基準は45点以上。'):'選択範囲の練習が完了しました。';const ul=document.createElement('ul');for(const r of state.results.filter(r=>!r.correct)){const li=document.createElement('li');li.textContent=`No. ${r.id} ${r.name}`;ul.append(li);}const retry=document.createElement('button');retry.textContent='苦手問題を復習';retry.disabled=!missed.size;retry.onclick=()=>{$('range').value='missed';restart();};$('summary').replaceChildren(h,p,ul,retry);$('summary').hidden=false;$('summary').scrollIntoView({behavior:'smooth'});}
+function init(){makePalettes();setupCanvas();$('restart').onclick=restart;$('check').onclick=()=>finishQuestion(sameCompound(state.compound,answerFor(currentQuestion())));$('reveal').onclick=()=>finishQuestion(false,true);$('next').onclick=next;$('reset').onclick=()=>setCompound(compoundFor('benzene'));$('load').onclick=()=>{try{setCompound(validateCompound(JSON.parse($('compound-code').value)));$('editor-message').textContent='読み込みました。';}catch(e){$('editor-message').textContent=e.message;}};$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('compound-code').value);$('editor-message').textContent='コピーしました。';}catch{$('compound-code').focus();$('compound-code').select();$('editor-message').textContent=document.execCommand('copy')?'コピーしました。':'選択した文字列をコピーしてください。';}};restart();}
+window.addEventListener('DOMContentLoaded',init);
+
+</script>
+</body>
+</html>
